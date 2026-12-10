@@ -22,6 +22,7 @@ use Joomla\CMS\Language\Multilanguage;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\User\UserFactoryInterface; // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
 use Joomla\CMS\Version;
 use Joomla\Component\Media\Administrator\Exception\FileNotFoundException;
 use Joomla\Database\DatabaseInterface;
@@ -62,6 +63,15 @@ class JoomHelper
    * @var array
    */
   public static $image_types = ['raw', 'gif', 'jpeg', 'jpg', 'png', 'webp'];
+
+  // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+  // Function getCreator: Use a request cache to avoid multiple database queries for the same record
+  /**
+   * Cache for the creators of records (per request)
+   *
+   * @var array
+   */
+  protected static $creatorCache = [];
 
   /**
    * Sanitize formatted content with a fixed HTML allowlist.
@@ -313,6 +323,15 @@ class JoomHelper
 
     $id = \intval($id);
 
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use a request cache to avoid multiple database queries for the same record
+    $cacheKey = $name . ':' . $id . ':' . (int) $parent;
+
+    if(\array_key_exists($cacheKey, self::$creatorCache))
+    {
+      return self::$creatorCache[$cacheKey];
+    }
+
     // We got a record id
     if(is_numeric($id) && $id > 0)
     {
@@ -342,10 +361,37 @@ class JoomHelper
 
       $db->setQuery($query);
 
-      return $db->loadResult();
+      // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+      // Use a request cache to avoid multiple database queries for the same record
+      self::$creatorCache[$cacheKey] = $db->loadResult();
+
+      return self::$creatorCache[$cacheKey];
     }
 
     return false;
+  }
+
+  // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+  // Function getCreator: Use a request cache to avoid multiple database queries for the same record
+  /**
+   * Returns the name of a user. The result is cached during the request.
+   *
+   * @param   int     $id   The id of the user
+   *
+   * @return  string  Name of the user, empty string if the user does not exist
+   *
+   * @since   4.5.0
+   */
+  public static function getUserName(int $id): string
+  {
+    static $names = [];
+
+    if(!isset($names[$id]))
+    {
+      $names[$id] = (string) Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById($id)->name;
+    }
+
+    return $names[$id];
   }
 
   /**
@@ -560,10 +606,16 @@ class JoomHelper
       $img        = self::getRndImageID($img, $config->get('jg_category_view_subcategories_random_subimages', 0, 'int'));
     }
 
-    // get imagetypes
-    $imagetype = self::getRecord('imagetype', ['typename' => $type]);
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Check if the imagetype exists (cached per request)
+    static $imagetypes = [];
 
-    if($imagetype === false)
+    if(!isset($imagetypes[$type]))
+    {
+      $imagetypes[$type] = self::getRecord('imagetype', ['typename' => $type]);
+    }
+
+    if($imagetypes[$type] === false)
     {
       self::getComponent()->addLog('Imagetype not found.', 'error', 'jerror');
       throw new \Exception('Imagetype not found.');

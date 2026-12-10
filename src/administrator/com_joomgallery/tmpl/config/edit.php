@@ -122,7 +122,7 @@ $this->document->addScriptDeclaration($js);
                       <?php echo HTMLHelper::_('uitab.endTab'); ?>
                     <?php endif; ?>
                   <?php endforeach; ?>
-                  
+
                   <?php echo HTMLHelper::_('uitab.endTabSet'); ?>
                 <?php endif; ?>
 
@@ -138,7 +138,7 @@ $this->document->addScriptDeclaration($js);
                 </div>
 
                 <?php echo HTMLHelper::_('uitab.endTab'); ?>
-              
+
               <?php endif; ?>
             <?php endforeach; ?>
 
@@ -158,7 +158,7 @@ $this->document->addScriptDeclaration($js);
 
       <?php echo HTMLHelper::_('uitab.endTab'); ?>
     <?php endforeach; ?>
-    
+
     <?php echo HTMLHelper::_('uitab.endTabSet'); ?>
 
     <input type="hidden" name="jform[id]" value="<?php echo $this->item->id; ?>" />
@@ -173,3 +173,91 @@ $this->document->addScriptDeclaration($js);
 
   </form>
 </div>
+
+<script>
+/**
+ * *********************************************************************************
+ *    @package    com_joomgallery                                                 **
+ *    @author     JoomGallery::ProjectTeam <team@joomgalleryfriends.net>          **
+ *    @copyright  2008 - 2026  JoomGallery::ProjectTeam                           **
+ *    @license    GNU General Public License version 3 or later                   **
+ * *********************************************************************************
+ */
+
+/**
+ * Restores the active tab of nested joomla-tab sets.
+ *
+ * Workaround for joomla-tab.js (function activateFromState), which activates the wrong
+ * top level panel if the stored tab belongs to a nested tabset.
+ *
+ * Limitations:
+ * - There is still only one storage value per URL. If you switch from one L2 tab to another L1 tab,
+ *   the L2 tab will revert to the default on the reload  *   because the information from the
+ *   previous L2 tab has been overwritten. This can only be resolved in the core (one key per tabset).
+ * - If the tab briefly flashes in the wrong position after the reload, this is due to the setTimeout.
+ *   It cannot be completely avoided because the script needs to run after the core restore.
+ * - Tested with 2-levels menus only with test on wide and narrow screens
+ */
+
+(() => {
+  'use strict';
+  // Same key as used by media/vendor/joomla-custom-elements/js/joomla-tab.js
+  const getStorageKey = () => {
+    return window.location.href.toString().split(window.location.host)[1].replace(/&return=[a-zA-Z0-9%]+/, '').split('#')[0];
+  };
+
+  const restore = () => {
+    // An explicit hash is handled by the core
+    if(window.location.hash)
+    {
+      return;
+    }
+
+    // Get the last active panel from sessionStorage
+    const panel = document.getElementById(sessionStorage.getItem(getStorageKey()) || '');
+
+    // If the panel is not part of a joomla-tab, do nothing
+    if(!panel || panel.tagName.toLowerCase() !== 'joomla-tab-element')
+    {
+      return;
+    }
+
+    // Collect the panels from the outermost to the innermost tabset
+    const chain = [];
+
+    for(let el = panel; el; el = el.parentElement ? el.parentElement.closest('joomla-tab-element') : null)
+    {
+      chain.unshift(el);
+    }
+
+    // Activate from the outermost to the innermost tabset
+    chain.forEach((el) => {
+      const tabset = el.parentElement;
+
+      // If the parent is not a joomla-tab or does not have a tabs array, do nothing
+      if(!tabset || tabset.tagName.toLowerCase() !== 'joomla-tab' || !Array.isArray(tabset.tabs))
+      {
+        return;
+      }
+
+      // Find the entry in the tabset's tabs array that corresponds to the current panel
+      const entry = tabset.tabs.find((tab) => tab.tab === el);
+
+      // Skip panels that are already in a consistent active state
+      if(!entry || (el.hasAttribute('active') && entry.tabButton.getAttribute('aria-selected') === 'true'))
+      {
+        return;
+      }
+
+      // The second parameter prevents saving the state again
+      tabset.activateTab(el, false);
+    });
+  };
+
+  // Wait for the joomla-tab custom element to be defined before restoring the active tab
+  customElements.whenDefined('joomla-tab').then(() => {
+    // Run after the restore of the core
+    setTimeout(restore, 0);
+  });
+})();
+</script>

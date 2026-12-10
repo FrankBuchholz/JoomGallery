@@ -100,6 +100,17 @@ class DefaultRouter extends RouterView
    */
   private array $categoryCache = [];
 
+  // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+  // Function getImageAliasDb: Use a per request cache to avoid multiple queries for the same image ID
+  /**
+   * Cache for the aliases of images by image id (per request)
+   *
+   * @var    array
+   *
+   * @since  4.5.0
+   */
+  private static array $imageAliasCache = [];
+
   // ToDo: Fith/Manuel: Get...Id should return 'int|bool' see com_content router. Why do we have array ?
   // ToDo: Fith/Manuel: Get...Segment should return 'array|string' see com_content router. Why do we have array ?
 
@@ -711,7 +722,13 @@ class DefaultRouter extends RouterView
    */
   public function getImageAliasDb(string $id): string
   {
-    $alias   = '';
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use a per request cache to avoid multiple queries for the same image ID
+    if(isset(self::$imageAliasCache[$id]))
+    {
+      return self::$imageAliasCache[$id];
+    }
+
     $dbquery = $this->db->createQuery();
 
     $dbquery->select($this->db->quoteName('alias'))
@@ -720,10 +737,12 @@ class DefaultRouter extends RouterView
       ->bind(':id', $id, ParameterType::INTEGER);
     $this->db->setQuery($dbquery);
 
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use a per request cache to avoid multiple queries for the same image ID
     // To create a segment in the form: id-alias
-    $alias = (string) $this->db->loadResult();
+    self::$imageAliasCache[$id] = (string) $this->db->loadResult();
 
-    return $alias;
+    return self::$imageAliasCache[$id];
   }
 
   /**

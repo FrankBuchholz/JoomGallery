@@ -14,13 +14,14 @@ namespace Joomgallery\Component\Joomgallery\Site\Model;
 \defined('_JEXEC') || die;
 // phpcs:enable PSR1.Files.SideEffects
 
+use Joomgallery\Component\Joomgallery\Administrator\Helper\JoomHelper; // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
 use Joomla\CMS\Factory;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Language\Multilanguage;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Model\ListModel;
 use Joomla\CMS\Pagination\Pagination;
-use Joomla\CMS\User\UserFactoryInterface;
+//use Joomla\CMS\User\UserFactoryInterface; // not needed anymore, Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
 use Joomla\CMS\User\UserHelper;
 
 /**
@@ -136,7 +137,9 @@ class CategoryModel extends JoomItemModel
    */
   public function getItem($id = null)
   {
-    if($this->item === null || $this->item->id != $id)
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Reload only if nothing is loaded yet or another item is explicitly requested
+    if(empty($this->item) || (!empty($id) && $this->item->id != $id))
     {
       $this->item = false;
 
@@ -155,16 +158,18 @@ class CategoryModel extends JoomItemModel
       }
     }
 
-    // Add created by name
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Add created by name from request cache record
     if(isset($this->item->created_by) && !isset($this->item->created_by_name))
     {
-      $this->item->created_by_name = Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById($this->item->created_by)->name;
+      $this->item->created_by_name = JoomHelper::getUserName((int) $this->item->created_by);
     }
 
-    // Add modified by name
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Add modified by name from request cache record
     if(isset($this->item->modified_by) && !isset($this->item->modified_by_name))
     {
-      $this->item->modified_by_name = Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById($this->item->modified_by)->name;
+      $this->item->modified_by_name = JoomHelper::getUserName((int) $this->item->modified_by);
     }
 
     // Delete unnecessary properties

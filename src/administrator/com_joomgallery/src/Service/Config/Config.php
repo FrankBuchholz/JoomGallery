@@ -22,6 +22,11 @@ use Joomla\CMS\User\User;
 use Joomla\CMS\User\UserFactoryInterface;
 use Joomla\Database\DatabaseInterface;
 
+// Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+// Logging and profiling for debugging purposes in function deleteCache and others
+use Joomla\CMS\Log\Log;
+use Joomla\CMS\Profiler\Profiler;
+
 /**
  * Configuration Class
  *
@@ -75,6 +80,33 @@ abstract class Config extends \stdClass implements ConfigInterface
    * @var    array
    */
   protected static $cache = [];
+
+  // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+  /**
+   * Cache for the user setting 'config_usergroup' by user id (per request)
+   *
+   * @var    array
+   * @since  4.5.0
+   */
+  protected static $userSettingCache = [];
+
+  // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+  /**
+   * Cache for the id of the matching config set by usergroup id (per request)
+   *
+   * @var    array
+   * @since  4.5.0
+   */
+  protected static $configSetCache = [];
+
+  // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+  /**
+   * Cache for the properties of config sets by config set id (per request)
+   *
+   * @var    array
+   * @since  4.5.0
+   */
+  protected static $paramsCache = [];
 
   /**
    * Loading the calculated settings for a specific content
@@ -266,6 +298,28 @@ abstract class Config extends \stdClass implements ConfigInterface
    */
   protected function deleteCache($storeId = false, $name = false)
   {
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Prüfen, ob emptyCache() beim Speichern eines Config-Sets (ConfigModel::save)
+    // und beim Speichern der Benutzer-Option config_usergroup tatsächlich
+    // aufgerufen wird. Falls nicht, ist das ohnehin schon ein Fehler beim
+    // bestehenden Session-Cache.
+    // Inside deleteCache():
+    if (\JDEBUG) {
+        Profiler::getInstance('Application')->mark('JoomGallery Config::deleteCache');
+
+        Log::addLogger(['text_file' => 'joomgallery_debug.php'], Log::ALL, ['com_joomgallery']);
+        Log::add(
+            'deleteCache called | storeId: ' . var_export($storeId, true) . ' | caller: ' . debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'],
+            Log::DEBUG,
+            'com_joomgallery'
+        );
+    }
+
+    // Always reset the per request caches
+    self::$userSettingCache = [];
+    self::$configSetCache   = [];
+    self::$paramsCache      = [];
+
     if(!$name)
     {
       // If no config service name is provided, use the name of the current service instance
@@ -383,11 +437,18 @@ abstract class Config extends \stdClass implements ConfigInterface
    */
   protected function getParamsByID($id = 1)
   {
+    $id   = \intval($id);
+
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use the per request cache
+    if(isset(self::$paramsCache[$id]))
+    {
+      return self::$paramsCache[$id];
+    }
+
     $com_obj = $this->app->bootComponent('com_joomgallery');
     $model   = $com_obj->getMVCFactory()->createModel('Config', 'administrator');
-
-    $id   = \intval($id);
-    $item = $model->getItem($id);
+    $item    = $model->getItem($id);
 
     if(method_exists($item, 'getProperties'))
     {
@@ -397,6 +458,10 @@ abstract class Config extends \stdClass implements ConfigInterface
     {
       $properties = get_object_vars($item);
     }
+
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use the per request cache
+    self::$paramsCache[$id] = $properties;
 
     return $properties;
   }
@@ -416,21 +481,30 @@ abstract class Config extends \stdClass implements ConfigInterface
   {
     $usergroup = $this->getUsergroup($user);
 
-    // get a db connection
-    $db = Factory::getContainer()->get(DatabaseInterface::class);
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use the per request cache
+    if(!\array_key_exists($usergroup, self::$configSetCache))
+    {
+      // get a db connection
+      $db = Factory::getContainer()->get(DatabaseInterface::class);
 
-    // create the query
-    $query = $db->getQuery(true);
-    $query->select($db->quoteName('id'));
-    $query->from($db->quoteName(_JOOM_TABLE_CONFIGS));
-    $query->where($db->quoteName('group_id') . ' = ' . $db->quote($usergroup));
-    $query->where($db->quoteName('published') . ' = 1');
+      // create the query
+      $query = $db->getQuery(true);
+     $query->select($db->quoteName('id'));
+     $query->from($db->quoteName(_JOOM_TABLE_CONFIGS));
+     $query->where($db->quoteName('group_id') . ' = ' . $db->quote($usergroup));
+     $query->where($db->quoteName('published') . ' = 1');
 
-    // set the query
-    $db->setQuery($query);
+      // set the query
+      $db->setQuery($query);
 
-    // load the matching param-set as an associated array
-    $match = $db->loadAssoc();
+      // load the matching param-set as an associated array
+      self::$configSetCache[$usergroup] = $db->loadAssoc();
+    }
+
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use the per request cache
+    $match = self::$configSetCache[$usergroup];
 
     // load matching configuration set
     $params = false;
@@ -500,6 +574,15 @@ abstract class Config extends \stdClass implements ConfigInterface
    */
   protected function getUserSetting($userId)
   {
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use the per request cache
+    $userId = (int) $userId;
+
+    if(isset(self::$userSettingCache[$userId]))
+    {
+      return self::$userSettingCache[$userId];
+    }
+
     // get a db connection
     $db = Factory::getContainer()->get(DatabaseInterface::class);
 
@@ -511,7 +594,11 @@ abstract class Config extends \stdClass implements ConfigInterface
 
     $db->setQuery($query);
 
-    return (int) $db->loadResult();
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Use the per request cache
+    self::$userSettingCache[$userId] = (int) $db->loadResult();
+
+    return self::$userSettingCache[$userId];
   }
 
   /**

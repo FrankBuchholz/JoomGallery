@@ -21,7 +21,7 @@ use Joomla\CMS\Language\Associations;
 use Joomla\CMS\Language\Multilanguage;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\PluginHelper;
-use Joomla\CMS\User\UserFactoryInterface;
+//use Joomla\CMS\User\UserFactoryInterface; // not needed anymore, Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
 
 /**
  * Model to get an image record.
@@ -100,7 +100,9 @@ class ImageModel extends JoomAdminModel
    */
   public function getItem($id = null)
   {
-    if($this->item === null || $this->item->id != $id)
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Reload only if nothing is loaded yet or another item is explicitly requested
+    if(empty($this->item) || (!empty($id) && $this->item->id != $id))
     {
       $this->item = false;
 
@@ -119,21 +121,25 @@ class ImageModel extends JoomAdminModel
       }
     }
 
-    if(isset($this->item->catid) && $this->item->catid != '')
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Reload only if nothing is loaded yet or another item is explicitly requested
+    if(isset($this->item->catid) && $this->item->catid != '' && !isset($this->item->cattitle))
     {
       $this->item->cattitle = $this->getCategoryName($this->item->catid);
     }
 
-    // Add created by name
-    if(isset($this->item->created_by))
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Add created by name from request cache record
+    if(isset($this->item->created_by) && !isset($this->item->created_by_name))
     {
-      $this->item->created_by_name = Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById($this->item->created_by)->name;
+      $this->item->created_by_name = JoomHelper::getUserName((int) $this->item->created_by);
     }
 
-    // Add modified by name
-    if(isset($this->item->modified_by))
+    // Issue https://github.com/JoomGalleryfriends/JoomGallery/issues/283
+    // Add modified by name from request cache record
+    if(isset($this->item->modified_by) && !isset($this->item->modified_by_name))
     {
-      $this->item->modified_by_name = Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById($this->item->modified_by)->name;
+      $this->item->modified_by_name = JoomHelper::getUserName((int) $this->item->modified_by);
     }
 
     // Adjust tags
