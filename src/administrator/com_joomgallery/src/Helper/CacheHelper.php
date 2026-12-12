@@ -15,6 +15,7 @@ namespace Joomgallery\Component\Joomgallery\Administrator\Helper;
 // phpcs:enable PSR1.Files.SideEffects
 
 use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -42,6 +43,34 @@ final class CacheHelper
   public static function isEnabled(): bool
   {
     return (bool) ComponentHelper::getParams('com_joomgallery')->get('cache_enabled', 1);
+  }
+
+  /**
+   * Whether the cache inspector (layout "cache") may be shown and opened
+   *
+   * Enable a condition by removing the comment slashes in front of its check.
+   * The toolbar button and the layout both use this method, so a hidden button
+   * can not be bypassed by calling the URL directly.
+   *
+   * @return  bool
+   * @since   4.5.0
+   */
+  public static function canShowInspector(): bool
+  {
+    // Condition a): only if caching is active
+    // if(!self::isEnabled())
+    // {
+    //   return false;
+    // }
+
+    // Condition b): only if the Joomla debug mode is active
+    // if(!JDEBUG)
+    // {
+    //   return false;
+    // }
+
+    // Always required: administrators of the component
+    return Factory::getApplication()->getIdentity()->authorise('core.admin', 'com_joomgallery');
   }
 
   /**

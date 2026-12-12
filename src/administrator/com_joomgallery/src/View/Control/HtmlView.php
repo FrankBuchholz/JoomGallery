@@ -14,10 +14,12 @@ namespace Joomgallery\Component\Joomgallery\Administrator\View\Control;
 \defined('_JEXEC') || die;
 // phpcs:enable PSR1.Files.SideEffects
 
+use Joomgallery\Component\Joomgallery\Administrator\Helper\CacheHelper;
 use Joomgallery\Component\Joomgallery\Administrator\View\JoomGalleryView;
 use Joomla\CMS\Helper\ModuleHelper;
 use Joomla\CMS\HTML\Helpers\Sidebar;
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\Router\Route;
 use Joomla\CMS\Toolbar\Toolbar;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 
@@ -126,6 +128,11 @@ class HtmlView extends JoomGalleryView
     {
       ToolBarHelper::custom('cache.clear', 'delete', '', 'COM_JOOMGALLERY_CLEAR_CACHE', false);
       ToolBarHelper::custom('cache.purge', 'refresh', '', 'COM_JOOMGALLERY_CLEAR_EXPIRED_CACHE', false);
+      if(CacheHelper::canShowInspector())
+      {
+        ToolBarHelper::link(Route::_('index.php?option=com_joomgallery&view=control&layout=cache', false), 'COM_JOOMGALLERY_SHOW_CACHE', 'eye');
+      }
+
       ToolBarHelper::preferences('com_joomgallery');
     }
 

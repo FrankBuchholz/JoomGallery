@@ -331,7 +331,9 @@ class GuestCacheStorage
         }
       }
 
-      if($cache->store(serialize(['expires' => $expires, 'value' => $value]), $id))
+      //if($cache->store(serialize(['expires' => $expires, 'value' => $value]), $id))
+      // keep namespace and logical key for diagnostics
+      if($cache->store(serialize(['expires' => $expires, 'value' => $value, 'namespace' => $namespace, 'key' => $key]), $id))
       {
         $index[$id]          ??= ['hits' => 1];
         $index[$id]['expires'] = $expires;
